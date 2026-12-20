@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1c110a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>The Lore Library</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=EB+Garamond:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../shared/config-loader.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1>✦ The Lore Library ✦</h1>
+    <div class="actions">
+      <input id="filter" placeholder="Search the shelves…">
+      <button id="newBook" class="btn gold">✒ Write a new book</button>
+      <button class="btn" onclick="LoreConfig.forget()" title="Change config file">⚙</button>
+    </div>
+  </header>
+
+  <main id="bookcase" class="bookcase"></main>
+
+  <!-- Open book: a real flipbook with turning leaves -->
+  <div id="stage" class="stage hidden">
+    <div class="book-wrap" id="bookWrap">
+      <div class="book3d" id="book3d">
+        <div class="board board-back" id="boardBack"><div class="endpaper"></div><div class="page-block"></div></div>
+        <div class="board-front-block"></div>
+        <div id="leaves"></div>
+      </div>
+    </div>
+    <div class="edit-bar" id="toolbar">
+      <button data-cmd="bold" title="Bold"><b>B</b></button>
+      <button data-cmd="italic" title="Italic"><i>I</i></button>
+      <button data-cmd="underline" title="Underline"><u>U</u></button>
+      <button data-cmd="formatBlock" data-arg="H2" title="Heading">H</button>
+      <button data-cmd="formatBlock" data-arg="P" title="Paragraph">¶</button>
+      <button data-cmd="formatBlock" data-arg="BLOCKQUOTE" title="Quote">❝</button>
+      <button data-cmd="insertUnorderedList" title="List">•</button>
+      <button data-cmd="insertHorizontalRule" title="Divider">―</button>
+      <button data-cmd="dropcap" title="Illuminated first letter">𝔄</button>
+      <span class="sep"></span>
+      <button class="btn" id="addPageBtn" title="Insert a page after this one">＋ Page</button>
+      <button class="btn danger" id="delPageBtn" title="Remove this page">－ Page</button>
+      <button class="btn gold" id="publishBtn">Publish…</button>
+    </div>
+    <nav class="reader-bar" id="readerBar">
+      <button class="btn" id="prevBtn" title="Previous page (←)">◀</button>
+      <span id="pageInfo"></span>
+      <button class="btn" id="nextBtn" title="Next page (→)">▶</button>
+      <span class="sep"></span>
+      <button class="btn" id="navBtn" title="Contents, search, bookmarks, export">☰</button>
+      <button class="btn" id="markBtn" title="Bookmark this page">🔖</button>
+      <button class="btn" id="setBtn" title="Reading settings">Aa</button>
+      <span class="sep"></span>
+      <button class="btn" id="editBtn">✒ Edit</button>
+      <button class="btn danger" id="delBtn">🗑 Delete</button>
+      <button class="btn" id="closeBtn">✕ Close</button>
+    </nav>
+  </div>
+  <!-- Contents / search / bookmarks / export -->
+  <aside id="navPanel" class="side-panel">
+    <div class="sp-head"><b>Contents</b><button class="btn" id="navClose">✕</button></div>
+    <input id="findIn" placeholder="Search in this book…">
+    <div id="findRes"></div>
+    <h3>Chapters</h3><div id="tocList"></div>
+    <h3>Bookmarks</h3><div id="markList"></div>
+    <h3>Book</h3>
+    <div class="sp-actions">
+      <button class="btn" id="pdfBtn">⤓ PDF</button>
+      <button class="btn" id="epubBtn">⤓ EPUB</button>
+      <button class="btn" id="histBtn">🕘 History</button>
+    </div>
+  </aside>
+
+  <!-- Reading settings -->
+  <div id="setPop" class="set-pop hidden">
+    <label>Text size <input type="range" id="fsRange" min="0.8" max="1.3" step="0.05"></label>
+    <div class="themes">
+      <button data-theme="paper">Paper</button><button data-theme="sepia">Sepia</button><button data-theme="dark">Night</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="sndChk"> Page-turn sound</label>
+  </div>
+
+  <!-- Password for a protected book -->
+  <dialog id="pwDlg">
+    <form method="dialog" class="publish small" id="pwForm">
+      <h2>🔒 Protected book</h2>
+      <p class="muted">Enter the book's edit password.</p>
+      <label>Password <input id="bPw" type="password" autocomplete="off" required></label>
+      <p id="bPwErr" class="err"></p>
+      <menu><button value="cancel" class="btn" formnovalidate>Cancel</button><button value="ok" class="btn gold">Unlock</button></menu>
+    </form>
+  </dialog>
+
+  <!-- Version history -->
+  <dialog id="histDlg">
+    <form method="dialog" class="publish small">
+      <h2>Earlier versions</h2>
+      <div id="histList"></div>
+      <menu><button value="cancel" class="btn">Close</button></menu>
+    </form>
+  </dialog>
+
+  <div id="hoverTag" class="hover-tag"></div>
+  <div id="measure" class="measure"></div>
+
+  <!-- Publish dialog -->
+  <dialog id="publishDlg">
+    <form method="dialog" class="publish">
+      <h2>Publish to the Library</h2>
+      <div class="publish-grid">
+        <div>
+          <label>Title <input id="pTitle" required maxlength="80"></label>
+          <label>Author name <input id="pAuthor" required maxlength="60"></label>
+          <label>Cover colour <input type="color" id="pColor" value="#7a2e2e"></label>
+          <label>Binding
+            <select id="pStyle">
+              <option value="leather">Leather</option>
+              <option value="cloth">Cloth</option>
+              <option value="gilded">Gilded</option>
+              <option value="runic">Runic</option>
+            </select>
+          </label>
+          <label>Emblem
+            <select id="pEmblem">
+              <option>✦</option><option>☾</option><option>⚔</option><option>❦</option>
+              <option>☀</option><option>⚜</option><option>✠</option><option>🜂</option><option>♆</option><option>❂</option>
+            </select>
+          </label>
+          <label>Height <input type="range" id="pHeight" min="80" max="110" value="100"></label>
+          <label>Edit password <input type="password" id="pPw" autocomplete="new-password" placeholder="optional" maxlength="100"></label>
+          <label id="pPwOffRow" class="hidden">Remove password <input type="checkbox" id="pPwOff"></label>
+          <p class="muted pw-hint">Anyone who knows this password can edit the book. Leave empty to keep the current one.</p>
+        </div>
+        <div class="preview-wrap"><div id="preview"></div></div>
+      </div>
+      <menu>
+        <button value="cancel" class="btn">Cancel</button>
+        <button value="ok" class="btn gold" id="confirmPublish">Publish</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
